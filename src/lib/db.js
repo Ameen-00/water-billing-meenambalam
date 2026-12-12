@@ -13,19 +13,34 @@ const txnFromRow = (r) => ({
   amount: Number(r.amount), date: r.date, meta: r.meta, createdAt: r.created_at,
 });
 
+// Supabase returns at most ~1,000 rows per request, so read a table page by page
+// until an empty page comes back. (A single request silently dropped the newest
+// bills/payments once the table grew past 1,000 rows.) "id" breaks ties so no
+// row is skipped or repeated between pages.
+async function selectEvery(table, orderCol) {
+  const rows = [];
+  for (;;) {
+    const { data, error } = await supabase
+      .from(table).select("*")
+      .order(orderCol).order("id")
+      .range(rows.length, rows.length + 999);
+    if (error) throw error;
+    if (!data || data.length === 0) return rows;
+    rows.push(...data);
+  }
+}
+
 // Load everything the app needs in one go.
 export async function fetchAll() {
-  const [c, t, s] = await Promise.all([
-    supabase.from("consumers").select("*").order("consumer_no"),
-    supabase.from("transactions").select("*").order("created_at"),
+  const [consumers, txns, s] = await Promise.all([
+    selectEvery("consumers", "consumer_no"),
+    selectEvery("transactions", "created_at"),
     supabase.from("settings").select("*").eq("id", 1).maybeSingle(),
   ]);
-  if (c.error) throw c.error;
-  if (t.error) throw t.error;
   if (s.error) throw s.error;
   return {
-    consumers: (c.data || []).map(consumerFromRow),
-    txns: (t.data || []).map(txnFromRow),
+    consumers: consumers.map(consumerFromRow),
+    txns: txns.map(txnFromRow),
     tariff: s.data?.tariff || null,
   };
 }

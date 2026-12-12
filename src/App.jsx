@@ -68,10 +68,12 @@ function AppInner() {
         setConsumers(d.consumers);
         setTxns(d.txns);
         setTariff({ ...initialTariff, ...(d.tariff || {}) });
-        setSeq({
-          bill: d.txns.filter((t) => t.type === "bill").length,
-          receipt: d.txns.filter((t) => t.type === "payment").length,
-        });
+        // Next number = highest number already used + 1 (a count would reuse a
+        // number after a cancelled bill/receipt).
+        const highest = (type, key) => d.txns
+          .filter((t) => t.type === type)
+          .reduce((m, t) => Math.max(m, parseInt(String(t.meta?.[key] || "").replace(/\D/g, ""), 10) || 0), 0);
+        setSeq({ bill: highest("bill", "billNo"), receipt: highest("payment", "receiptNo") });
         setLoaded(true);
       })
       .catch((e) => alive && setLoadError(e.message));
