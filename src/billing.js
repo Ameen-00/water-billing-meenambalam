@@ -397,15 +397,14 @@ export function matchesConsumer(c, query, extra = "") {
   return [c.name, c.consumerNo, c.meterNo, c.address, c.phone, extra].join(" ").toLowerCase().includes(s);
 }
 
-// Same shape as the bank's own QR: plain "@" and plain spaces (the bank's
-// printed QR uses them). Shorter text = fewer, bigger QR squares, which a
-// 58mm thermal printer can actually print readably.
-export function upiUri({ amount, note } = {}) {
-  const { vpa, payeeName } = scheme.upi;
-  const enc = (v) => encodeURIComponent(v).replace(/%40/g, "@").replace(/%20/g, " ");
-  const parts = [`pa=${enc(vpa)}`, `pn=${enc(payeeName)}`, "cu=INR"];
+// Kept as short as possible — just UPI ID, amount and currency. Fewer
+// characters = fewer, bigger QR squares, which the 58mm thermal printer can
+// print readably (the longer version with name + note printed unscannable).
+// The payer's app still shows the bank-verified account name.
+export function upiUri({ amount } = {}) {
+  const parts = [`pa=${scheme.upi.vpa}`];
   if (amount && amount > 0) parts.push(`am=${Number(amount).toFixed(2)}`);
-  if (note) parts.push(`tn=${enc(note)}`);
+  parts.push("cu=INR");
   return "upi://pay?" + parts.join("&");
 }
 

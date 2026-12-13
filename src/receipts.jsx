@@ -65,7 +65,7 @@ function Paper({ children }) {
 export function BillReceipt({ data }) {
   const { consumer, charge, billNo, arrears, totalDue, date, dueNoFine, dueWithFine, readerName, currReadingDate, prevReadingDate, arrearsInfo, duplicate } = data;
   const arrLabel = { water: "Water", meter: "Meter", other: "Other", fine: "Fine" };
-  const qr = upiUri({ amount: totalDue, note: consumer.consumerNo });
+  const qr = upiUri({ amount: totalDue });
   // Paid ahead: show "Advance credit" / "Credit left" instead of minus amounts.
   const payable = Math.max(0, totalDue);
   return (
@@ -185,7 +185,7 @@ export function PaymentReceipt({ data }) {
       <div className="text-center text-[11px] font-bold tracking-wider">✓ PAID</div>
       {scheme.showUpi && remaining > 0 && !duplicate && (
         <div className="mt-1 flex flex-col items-center gap-1">
-          <PayQR value={upiUri({ amount: remaining, note: consumer.consumerNo })} />
+          <PayQR value={upiUri({ amount: remaining })} />
           <div className="text-[10px]">Scan to pay balance</div>
         </div>
       )}
