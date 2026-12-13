@@ -175,8 +175,9 @@ function AppInner() {
     // duplicate with no QR, so nobody pays an old bill's amount by mistake.
     const latest = [...txns].reverse().find((t) => t.consumerId === consumer.id && t.type === txn.type);
     const duplicate = !!latest && latest.id !== txn.id;
-    if (txn.type === "bill") setReceipt({ kind: "bill", data: { consumer, charge: m.charge, ...m.snapshot, duplicate } });
-    else setReceipt({ kind: "payment", data: { consumer, ...m.snapshot, duplicate } });
+    // reprint: true -> the popup is titled as a copy and offers no "Record Payment".
+    if (txn.type === "bill") setReceipt({ kind: "bill", data: { consumer, charge: m.charge, ...m.snapshot, duplicate, reprint: true } });
+    else setReceipt({ kind: "payment", data: { consumer, ...m.snapshot, duplicate, reprint: true } });
   }
 
   async function recordPayment(consumer, { amount, split, payerName, reference, mode, alliedFor }) {
@@ -1074,6 +1075,18 @@ function PaymentModal({ consumer, balance, txns, onClose, onConfirm }) {
   const value = dueValue + nAdv;             // total cash received (charges + advance)
   const after = balance - value;
 
+  // Safety checks before saving — they only warn and ask; nothing is saved unless confirmed.
+  const nothingDue = balance <= 0;
+  const today = new Date().toDateString();
+  const sameToday = (txns || []).filter((t) => t.type === "payment" && t.consumerId === consumer.id
+    && new Date(t.createdAt).toDateString() === today && Number(t.amount) === value);
+  const sameTodayNos = sameToday.map((t) => t.meta?.receiptNo).filter(Boolean).join(", ");
+  function confirmAndSave() {
+    if (nothingDue && !window.confirm(`Nothing is due for ${consumer.consumerNo}.\n\n${money(value)} will be saved as ADVANCE CREDIT.\n\nSave it?`)) return;
+    if (sameToday.length && !window.confirm(`${money(value)} was already recorded today for ${consumer.consumerNo}${sameTodayNos ? ` (${sameTodayNos})` : ""}.\n\nRecord it AGAIN?`)) return;
+    onConfirm({ amount: value, split: { water: nW, meter: nM, fine: nF, other: nO }, payerName: payerName.trim() || consumer.name, reference: reference.trim(), mode, alliedFor: alliedFor.trim() });
+  }
+
   return (
     <Modal title="Record Payment" subtitle={`${consumer.name} · ${consumer.consumerNo}`} onClose={onClose}>
       <div className="mb-3 flex items-center justify-between rounded-xl bg-rose-50 px-3 py-2 text-sm ring-1 ring-rose-200">
@@ -1144,11 +1157,22 @@ function PaymentModal({ consumer, balance, txns, onClose, onConfirm }) {
             <span className="text-slate-600">Balance after payment: <b>{money(after)}</b></span>
           )}
         </div>
+
+        {nothingDue && (
+          <div className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 ring-1 ring-rose-200">
+            ⚠️ Nothing is due. Anything saved here becomes advance credit.
+          </div>
+        )}
+        {sameToday.length > 0 && (
+          <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 ring-1 ring-amber-200">
+            ⚠️ {money(value)} was already recorded today{sameTodayNos ? ` (${sameTodayNos})` : ""}. Make sure this isn't the same payment.
+          </div>
+        )}
       </div>
 
       <div className="mt-4 flex gap-2">
         <Button variant="ghost" className="flex-1" onClick={onClose}>Cancel</Button>
-        <Button variant="gold" className="flex-1" disabled={value <= 0} onClick={() => onConfirm({ amount: value, split: { water: nW, meter: nM, fine: nF, other: nO }, payerName: payerName.trim() || consumer.name, reference: reference.trim(), mode, alliedFor: alliedFor.trim() })}>
+        <Button variant="gold" className="flex-1" disabled={value <= 0} onClick={confirmAndSave}>
           Confirm & Print Receipt
         </Button>
       </div>

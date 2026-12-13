@@ -34,6 +34,12 @@ function Head({ title }) {
   );
 }
 
+// Pay-by-UPI QR sized for 58mm thermal paper: big (~40mm), a white quiet zone
+// that scanners need, and hard pixel edges so the printer doesn't smear grey.
+function PayQR({ value }) {
+  return <QRCodeSVG value={value} size={150} level="M" marginSize={4} shapeRendering="crispEdges" />;
+}
+
 // Stamp for reprints of an older bill/receipt (amounts are as of that date).
 function Duplicate({ what }) {
   return (
@@ -59,7 +65,7 @@ function Paper({ children }) {
 export function BillReceipt({ data }) {
   const { consumer, charge, billNo, arrears, totalDue, date, dueNoFine, dueWithFine, readerName, currReadingDate, prevReadingDate, arrearsInfo, duplicate } = data;
   const arrLabel = { water: "Water", meter: "Meter", other: "Other", fine: "Fine" };
-  const qr = upiUri({ amount: totalDue, note: `${consumer.consumerNo} ${billNo}` });
+  const qr = upiUri({ amount: totalDue, note: consumer.consumerNo });
   // Paid ahead: show "Advance credit" / "Credit left" instead of minus amounts.
   const payable = Math.max(0, totalDue);
   return (
@@ -130,7 +136,7 @@ export function BillReceipt({ data }) {
         <>
           <Dashed />
           <div className="flex flex-col items-center gap-0.5 py-0.5">
-            <QRCodeSVG value={qr} size={84} level="M" />
+            <PayQR value={qr} />
             <div className="text-center text-[10px] font-semibold">Scan to pay · UPI · {scheme.upi.vpa}</div>
           </div>
         </>
@@ -179,7 +185,7 @@ export function PaymentReceipt({ data }) {
       <div className="text-center text-[11px] font-bold tracking-wider">✓ PAID</div>
       {scheme.showUpi && remaining > 0 && !duplicate && (
         <div className="mt-1 flex flex-col items-center gap-1">
-          <QRCodeSVG value={upiUri({ amount: remaining, note: `${consumer.consumerNo} balance` })} size={92} level="M" />
+          <PayQR value={upiUri({ amount: remaining, note: consumer.consumerNo })} />
           <div className="text-[10px]">Scan to pay balance</div>
         </div>
       )}
@@ -257,7 +263,9 @@ export function ReceiptModal({ receipt, onClose, onPay }) {
   }, []);
   return (
     <Modal
-      title={isBill ? "Bill Ready" : "Payment Received"}
+      title={receipt.data.reprint
+        ? (isBill ? `Copy of bill ${receipt.data.billNo || ""}` : `Copy of receipt ${receipt.data.receiptNo || ""}`)
+        : (isBill ? "Bill Ready" : "Payment Received")}
       subtitle={`${receipt.data.consumer.name} · ${receipt.data.consumer.consumerNo}`}
       onClose={onClose}
     >
@@ -268,7 +276,8 @@ export function ReceiptModal({ receipt, onClose, onPay }) {
         <Button variant="ghost" className="flex-1" onClick={onClose}>Close</Button>
         <Button className="flex-1" onClick={printReceipt}>🖨 Print</Button>
       </div>
-      {isBill && onPay && (
+      {/* Only right after a NEW bill — a reprinted (possibly already paid) bill must not invite a second payment. */}
+      {isBill && onPay && !receipt.data.reprint && (
         <Button variant="gold" className="mt-2 w-full" onClick={() => onPay(receipt.data.consumer)}>
           💵 {t("recordPayment")}
         </Button>

@@ -397,11 +397,12 @@ export function matchesConsumer(c, query, extra = "") {
   return [c.name, c.consumerNo, c.meterNo, c.address, c.phone, extra].join(" ").toLowerCase().includes(s);
 }
 
-// Same shape as the bank's own QR: plain "@" in the VPA and %20 for spaces
-// (URLSearchParams gives %40 and "+", which some UPI apps show or reject).
+// Same shape as the bank's own QR: plain "@" and plain spaces (the bank's
+// printed QR uses them). Shorter text = fewer, bigger QR squares, which a
+// 58mm thermal printer can actually print readably.
 export function upiUri({ amount, note } = {}) {
   const { vpa, payeeName } = scheme.upi;
-  const enc = (v) => encodeURIComponent(v).replace(/%40/g, "@");
+  const enc = (v) => encodeURIComponent(v).replace(/%40/g, "@").replace(/%20/g, " ");
   const parts = [`pa=${enc(vpa)}`, `pn=${enc(payeeName)}`, "cu=INR"];
   if (amount && amount > 0) parts.push(`am=${Number(amount).toFixed(2)}`);
   if (note) parts.push(`tn=${enc(note)}`);
